@@ -1,0 +1,17 @@
+# Entornos virtuales de Python
+venv/
+venv-*/
+.venv/
+.venv-*/
+
+# Archivos temporales de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Archivos generados por PlatformIO
+.pio/
+
+# Archivos temporales del sistema
+.DS_Store
+Thumbs.db

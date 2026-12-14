@@ -1,0 +1,70 @@
+COMANDOS PARA LA ESP32
+
+INSTALACIÓN INICIAL
+
+1. Conecta la tarjeta por USB y abre la carpeta ESP32_DobleFirmware en VS Code
+   con la extensión PlatformIO. menu_esp32.py debe quedar en la raíz, junto a
+   Arranque_dual_GW_ESP32_rev1_2 y pluviografo.
+
+2. Abre PlatformIO → Quick Access → Miscellaneous → PlatformIO Core CLI y ejecuta:
+
+   python menu_esp32.py
+
+   El menú te pide elegir el puerto de la tarjeta y prepara esptool la primera
+   vez que lo necesita. Por ejemplo, tu tarjeta puede aparecer como CP210x en COM3.
+
+3. Elige la opción según lo que ya hay en la tarjeta.
+
+   7  Tarjeta nueva o vacía. Revisa primero la configuración indicada abajo.
+      Luego carga el firmware NORMAL e instala el arranque dual. El menú te
+      pide escribir PREPARAR para continuar.
+
+   6  Tarjeta con el firmware original del pluviógrafo y su tabla de 16 MiB.
+      Instala el arranque dual con los binarios incluidos.
+
+   2  Tarjeta con arranque dual instalado. Consulta el modo guardado.
+
+   Al terminar las opciones 6 o 7, el selector muestra «Instalado. Selección
+   inicial NORMAL.».
+
+CONFIGURACIÓN PARA LA OPCIÓN 7
+
+Revisa pluviografo\firmware\secrets.ini antes de cargar el firmware NORMAL.
+Si falta, ejecuta esto en PowerShell desde la raíz de ESP32_DobleFirmware:
+
+   Copy-Item .\pluviografo\firmware\secrets.ini.example .\pluviografo\firmware\secrets.ini
+
+Abre secrets.ini y completa el usuario y la contraseña MQTT y el código de la
+estación. Este ejemplo usa 667. Sustitúyelo por el código que corresponda.
+
+   [secrets]
+   build_flags =
+     -DMQTT_USER=\"<MQTT_USER>\"
+     -DMQTT_PASSWORD=\"<MQTT_PASSWORD>\"
+     -DSTATION_CODE=\"667\"
+
+MANEJO DEL MENÚ
+
+   1  Abrir el monitor serial a 115200 baudios.
+   2  Consultar el modo guardado. La consulta puede reiniciar la tarjeta.
+   3  Cambiar a NORMAL (pluviógrafo).
+   4  Cambiar a XBEE.
+   5  Cambiar el puerto seleccionado, por ejemplo al conectar otra tarjeta.
+   0  Salir.
+
+Cierra el monitor serial con Ctrl+C antes de consultar o cambiar el modo. Abre
+de nuevo el monitor con la opción 1. Si quieres ver el arranque desde el inicio,
+pulsa EN una vez con el monitor abierto. Busca GLIMA_DUAL_V1: NORMAL o
+GLIMA_DUAL_V1: XBEE.
+
+CONFIGURAR EL MODO XBEE
+
+Selecciona 4 y luego 1. Escribe estos comandos dentro del monitor serial,
+pulsando Enter después de cada línea. Usa el mismo código de estación que en
+NORMAL si ambos modos corresponden a la misma estación.
+
+   config codigo 667
+   reiniciar
+
+Escribe estado en el monitor para ver los ajustes de XBEE. Para una estación
+de solo lluvia, usa config rain true y config level false antes de reiniciar.
