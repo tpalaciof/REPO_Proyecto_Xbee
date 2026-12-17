@@ -1,4 +1,4 @@
-# Proyecto XBee · CornareSAT
+# Proyecto XBee
 
 CornareSAT es un sistema del Grupo G-LIMA para adquirir, registrar y transmitir mediciones de nivel de agua y precipitación. La Raspberry Pi funciona como estación central. Lee los sensores conectados directamente a la estación y recibe mediciones de nodos remotos ESP32 a través de radios XBee-PRO 900HP DigiMesh.
 
