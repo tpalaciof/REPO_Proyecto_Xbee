@@ -4,6 +4,7 @@
 
 - [1. CornareSAT](#seccion-1)
 - [2. Nueva configuración de la imagen](#seccion-2)
+  - [2.2.3. Cambiar el puerto USB físico de un dispositivo](#seccion-2-2-3)
 - [3. Comunicación XBee: ESP32 y Raspberry Pi](#seccion-3)
 - [4. Envío y recepción de datos: ESP32 y Raspberry Pi](#seccion-4)
 
@@ -275,10 +276,12 @@ La Raspberry asigna nombres como `/dev/ttyUSB0`, `/dev/ttyUSB1` y `/dev/ttyUSB2`
 | Nombre utilizado en el programa | Dispositivo |
 | --- | --- |
 | `/dev/xbee` | Receptor XBee. |
-| `/dev/maxbotix` | Sensor de nivel local. |
+| `/dev/level` | Sensor de nivel local. |
 | `/dev/rain` | Sensor de lluvia local. |
 
 Estos nombres están asociados al **puerto USB físico** donde se conecta cada dispositivo. Así, el programa puede encontrar cada equipo aunque cambie su número `ttyUSB`. Para conservar esta identificación, cada dispositivo debe permanecer conectado al puerto USB físico que se le asignó.
+
+Para usar la lectura serial del sensor de nivel, comprueba que la entrada `sensor` de `utils/configuracion.py` apunte a `/dev/level` (`"sensor": "/dev/level",`).
 
 <a id="seccion-2-2-1"></a>
 ### 2.2.1. Configurar las reglas udev
@@ -290,7 +293,7 @@ import re
 
 carpeta = Path('/etc/udev/rules.d')
 nueva = carpeta / '99-zz-cornaresat-serial.rules'
-alias_viejo = re.compile(r',\s*SYMLINK\s*(?:\+=|:=|=(?!=))\s*"(?:rain|maxbotix)"(?=\s*(?:,|$))')
+alias_viejo = re.compile(r',\s*SYMLINK\s*(?:\+=|:=|=(?!=))\s*"(?:rain|level)"(?=\s*(?:,|$))')
 asignacion = re.compile(r'[\w{}.-]+\s*(?:[+:-]=|=(?!=))')
 
 for archivo in carpeta.glob('*.rules'):
@@ -315,7 +318,7 @@ if nueva.exists() and not respaldo.exists():
     respaldo.write_bytes(nueva.read_bytes())
 
 nueva.write_text('''SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.2:1.0", SYMLINK+="xbee"
-SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.3:1.0", SYMLINK+="maxbotix"
+SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.3:1.0", SYMLINK+="level"
 SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.4:1.0", SYMLINK+="rain"
 ''')
 PY
@@ -326,10 +329,45 @@ PY
 
 ```bash
 sudo udevadm control --reload-rules
-sudo udevadm trigger --action=add --subsystem-match=tty --sysname-match='ttyUSB[012]'
+sudo udevadm trigger --action=add --subsystem-match=tty --sysname-match='ttyUSB*'
 sudo udevadm settle --timeout=10
-ls -l /dev/xbee /dev/maxbotix /dev/rain
+ls -l /dev/xbee /dev/level /dev/rain
 ```
+
+<a id="seccion-2-2-3"></a>
+### 2.2.3. Cambiar el puerto USB físico de un dispositivo
+
+Si conectas un dispositivo a otro puerto USB, actualiza su `ID_PATH` en las reglas de `udev`. El ejemplo mueve el sensor de nivel a otro conector de la Raspberry y conserva el nombre `/dev/level`.
+
+1. **Identifica el adaptador en el puerto nuevo.** Si `main.service` está en ejecución, detenlo antes de mover el adaptador con `sudo systemctl stop main.service`. Abre el monitor de eventos y conecta el adaptador al puerto USB nuevo.
+
+   ```bash
+   udevadm monitor --udev --subsystem-match=tty
+   ```
+
+   Busca el evento `add` y anota el `ttyUSB` que aparece. Pulsa `Ctrl+C` para salir del monitor y consulta el `ID_PATH`. Sustituye `ttyUSB0` por el nombre que viste en el evento.
+
+   ```bash
+   udevadm info --query=property --name=/dev/ttyUSB0 | grep '^ID_PATH='
+   ```
+
+   Si no aparece un evento `add` para el adaptador, prueba con el mismo adaptador y cable en un puerto que funcione. Haz este paso antes de editar la regla.
+
+2. **Edita la regla del dispositivo.** Abre este archivo en la Raspberry.
+
+   ```bash
+   sudo nano /etc/udev/rules.d/99-zz-cornaresat-serial.rules
+   ```
+
+   En la línea que termina en `SYMLINK+="level"`, sustituye el valor entre comillas de `ENV{ID_PATH}` por lo que aparece después de `ID_PATH=`. Por ejemplo, para el puerto `1.1` de la Raspberry utilizada en la prueba, la regla queda así.
+
+   ```udev
+   SUBSYSTEM=="tty", ENV{ID_PATH}=="platform-fd500000.pcie-pci-0000:01:00.0-usb-0:1.1:1.0", SYMLINK+="level"
+   ```
+
+   Para mover el XBee o el pluviómetro, edita la línea que termina en `SYMLINK+="xbee"` o `SYMLINK+="rain"`, respectivamente. Si intercambias dos dispositivos de puerto, actualiza ambas reglas para que cada alias corresponda a su conector. Guarda con `Ctrl+O`, pulsa `Enter` y sal con `Ctrl+X`.
+
+3. **Aplica las reglas y verifica la lectura.** Ejecuta los comandos de [2.2.2](#seccion-2-2-2). En el ejemplo, `ls -l` debería mostrar `/dev/level -> ttyUSB0`. Si el adaptador recibió otro número, el enlace debe apuntar al que viste en el evento `add`. Si detuviste el servicio, arráncalo con `sudo systemctl start main.service` y comprueba que el sensor entregue lecturas.
 
 <a id="seccion-3"></a>
 ## 3 Comunicación XBee: ESP32 y Raspberry Pi
