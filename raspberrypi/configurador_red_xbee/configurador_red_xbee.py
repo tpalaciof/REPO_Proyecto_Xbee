@@ -73,6 +73,7 @@ except ModuleNotFoundError as error:
 BAUDIOS = 9600
 PUERTO_XBEE = Path("/dev/xbee")
 PUERTOS_RESERVADOS = (
+    Path("/dev/level"),
     Path("/dev/maxbotix"),
     Path("/dev/rain"),
     Path("/dev/modem"),
@@ -98,9 +99,7 @@ TIEMPO_MAXIMO_DESCUBRIMIENTO_S = 60.0
 
 ZONA_HORARIA = ZoneInfo("America/Bogota")
 
-RUTA_REGISTRO = Path(__file__).resolve().with_name(
-    "xbee_configurados.json"
-)
+RUTA_REGISTRO = Path("/home/pi/datalogger/xbee_configurados.json")
 
 MODO_COMANDO = "comando"
 MODO_API_1 = "api_1"
@@ -271,8 +270,8 @@ def seleccionarPuerto():
     print()
     print("Puertos seriales disponibles:")
 
-    if tieneAliasXBee:
-        print(f"  Enter para usar {PUERTO_XBEE} (receptor de CornareSAT)")
+    estadoXBee = " (receptor de CornareSAT, también Enter)" if tieneAliasXBee else " (no disponible)"
+    print(f"  1. {PUERTO_XBEE}{estadoXBee}")
 
     if puertos:
         for indice, puerto in enumerate(puertos, start=1):      # start = 1 porque por defecto es 0
@@ -301,20 +300,17 @@ def seleccionarPuerto():
                 puerto = objetoPuertoUSB1
             """
             descripcion = puerto.description or "Sin descripción"  # Usa puerto.description si tiene contenido. Si está vacío, usa "Sin descripción". Ejemplo: puerto.description = "CP2102 USB to UART Bridge Controller"
-            print(f"  {indice}. {puerto.device} - {descripcion}")
+            print(f"  {indice + 1}. {puerto.device} - {descripcion}")
     elif not tieneAliasXBee:
         print("  No se detectaron puertos automáticamente.")
 
-    print(f"  {len(puertos) + 1}. Escribir otra ruta")
+    print(f"  {len(puertos) + 2}. Escribir otra ruta")
     print("  0. Volver")
 
     while True:
         respuesta = input("Seleccione el puerto: ").strip()
-        if not respuesta and tieneAliasXBee:
-            return str(PUERTO_XBEE)
-
         try:
-            opcion = int(respuesta)
+            opcion = int(respuesta) if respuesta else 1
         except ValueError:
             print("Debe escribir el número de una opción.")
             continue
@@ -322,10 +318,18 @@ def seleccionarPuerto():
         if opcion == 0:
             return None
 
-        if 1 <= opcion <= len(puertos):                                 # Usuario escoge desde la opción 1 hasta la opción n, donde n = len(puertos)
-            return puertos[opcion - 1].device
+        if opcion == 1:
+            if PUERTO_XBEE.exists():
+                return str(PUERTO_XBEE)
+            print(f"No está disponible {PUERTO_XBEE}. Compruebe el alias del receptor XBee.")
+            continue
 
-        if opcion == len(puertos) + 1:                                  # Se escogió la opción de escribir otra ruta
+        # El índice de los puertos adicionales cuenta desde 1 y el menú desde 2.
+        indicePuerto = opcion - 1
+        if 1 <= indicePuerto <= len(puertos):                                 # Usuario escoge desde la opción 1 hasta la opción n, donde n = len(puertos)
+            return puertos[indicePuerto - 1].device
+
+        if opcion == len(puertos) + 2:                                  # Se escogió la opción de escribir otra ruta
             ruta = input("Ruta del puerto [Enter para volver]: ").strip()
             if ruta:
                 if tieneAliasXBee and Path(ruta).resolve() == rutaXBee:
@@ -1052,6 +1056,7 @@ def escribirRegistro(registro):
     rutaTemporal = RUTA_REGISTRO.with_suffix(".json.tmp")   # Crear una ruta temporal xbee_configurados.json.tmp
 
     try:
+        RUTA_REGISTRO.parent.mkdir(parents=True, exist_ok=True)
         with rutaTemporal.open("w", encoding="utf-8") as archivo:       # Escribir primero el archivo temporal
             json.dump(registro, archivo, indent=4, ensure_ascii=False)  # Escribe registro a archivo. json.dump() convierte el diccionario de Python en JSON
             archivo.write("\n")                                         # añade un salto de línea al final del archivo.
