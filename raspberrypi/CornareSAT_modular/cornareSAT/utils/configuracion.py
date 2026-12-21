@@ -43,7 +43,7 @@ def cargar():
     # Si utilizas el CP2102.
     # Si existe el alias /dev/maxbotix (por ejemplo, creado con udev), lo utiliza.
     # Si no existe, utiliza /dev/ttyUSB1 directamente; no requiere configurar udev.
-    "sensor": "/dev/maxbotix" if Path('/dev/maxbotix').exists() else "/dev/ttyUSB1",
+    "sensor": "/dev/level" if Path('/dev/level').exists() else "/dev/ttyUSB1",
 
     # Si conectaras el sensor al UART GPIO de la Raspberry,
     # normalmente sería: "/dev/serial0"
