@@ -4,7 +4,6 @@
 
 - [1. CornareSAT](#seccion-1)
 - [2. Nueva configuración de la imagen](#seccion-2)
-  - [2.2.3. Cambiar el puerto USB físico de un dispositivo](#seccion-2-2-3)
 - [3. Comunicación XBee: ESP32 y Raspberry Pi](#seccion-3)
 - [4. Envío y recepción de datos: ESP32 y Raspberry Pi](#seccion-4)
 
@@ -14,97 +13,97 @@
 <a id="seccion-1-1"></a>
 ### 1.1. Propósito del proyecto
 
-CornareSAT es un sistema de adquisición, registro y transmisión de mediciones de nivel y precipitación. Reúne los datos de sensores locales y remotos para enviarlos a la infraestructura de almacenamiento y consulta del proyecto.
+CornareSAT es un sistema de adquisición, registro y transmisión de mediciones de nivel y precipitación. La Raspberry Pi funciona como estación central. Lee los sensores locales habilitados, recibe por XBee las mediciones de los nodos ESP32, guarda los datos y los publica por MQTT.
 
-La Raspberry Pi funciona como estación central. Puede leer sensores locales, recibir mediciones de varios nodos mediante XBee, guardar los datos y publicarlos por MQTT. Los nodos remotos utilizan una ESP32 para obtener las lecturas de sus sensores y enviarlas por radio hacia la Raspberry.
-
-Se desarrolló un programa modular en Python que reúne la medición de nivel y lluvia, la recepción XBee y la publicación de datos bajo la coordinación de `main.py`. Esta organización permite adaptar los sensores de cada estación y facilita el mantenimiento del código.
+El programa `main.py` coordina estas tareas. Una estación puede operar solo con sensores locales, solo como receptora XBee o combinar ambas funciones. La recepción de los nodos y su respaldo en la Raspberry pueden continuar aunque el broker MQTT esté desconectado.
 
 <a id="seccion-1-2"></a>
 ### 1.2. Componentes utilizados
 
 | Componente | Función en el proyecto |
 | --- | --- |
-| Raspberry Pi | Coordinar la estación, leer sensores locales, recibir los nodos, guardar mediciones y enviarlas al servidor. |
-| ESP32 | Obtener las lecturas de un punto remoto y preparar los mensajes que transmite su XBee. |
-| XBee PRO 900HP DigiMesh | Comunicar por radio los nodos remotos con la estación central. |
-| Sensores MaxBotix | Proporcionar las lecturas utilizadas para la medición de nivel. |
-| Pluviómetro RG-15 | Proporcionar las lecturas de precipitación del sensor local de lluvia. |
-| Adaptadores USB a serial | Conectar a la Raspberry el receptor XBee y los sensores que usan comunicación serial. |
-| ADS1015 e INA219 | Apoyar, respectivamente, la lectura analógica de nivel y la medición de parámetros eléctricos de la estación. |
+| Raspberry Pi | Lee los sensores locales, recibe las mediciones de los nodos, guarda los datos y los publica. |
+| ESP32 | Lee los sensores de un nodo, asigna la hora de medición y conserva los datos pendientes de confirmar por XBee. |
+| XBee PRO 900HP DigiMesh | Comunica por radio los nodos remotos con la estación central. |
+| MaxBotix MB7388 | Proporciona la lectura serial del sensor de nivel local. |
+| Pluviómetro RG-15 | Proporciona las lecturas de precipitación. En la Raspberry se lee el campo `acc`. |
+| Adaptadores USB a serial | Conectan a la Raspberry el receptor XBee y los sensores locales con comunicación serial. |
+| ADS1015 e INA219 | Se utilizan para la lectura analógica de nivel y el monitoreo eléctrico de la estación, respectivamente. |
 
-La Raspberry ejecuta el programa en Python dentro de un entorno virtual. Las ESP32 utilizan su firmware de adquisición y transmisión. El intercambio de mediciones utiliza JSON, la publicación al servidor utiliza MQTT y el monitoreo de la estación envía sus datos a InfluxDB.
+La Raspberry ejecuta el programa Python dentro de `venv`. El firmware de los nodos se encuentra en [ESP32_XBee_modular](../../esp32_xbee/ESP32_XBee_modular).
 
 <a id="seccion-1-3"></a>
 ### 1.3. Funcionamiento general
 
-1. **Cargar la configuración.** Leer los parámetros, los intervalos y los sensores locales habilitados.
-2. **Obtener las lecturas.** Consultar los sensores locales y recibir los mensajes de los nodos XBee.
-3. **Preparar las mediciones.** Identificar el tipo de lectura, conservar su código de origen y añadir la fecha. Para el nivel se obtiene la moda del intervalo, es decir, el valor que más se repite. La lluvia utiliza el campo `acc` del RG-15 local o el valor `precipitacion` recibido por XBee.
-4. **Registrar y publicar.** Guardar cada medición en el histórico y publicarla por MQTT en el tópico `estacion`, desde el cual la infraestructura del proyecto procesa los datos.
-5. **Reenviar los pendientes.** Conservar las publicaciones sin confirmación del broker y volver a intentar su envío. Las mediciones confirmadas se retiran del archivo de pendientes.
+1. **Habilitar las fuentes de datos.** `main.py` lee `credentials/settings.json` y activa de forma independiente el nivel local, la lluvia local y la recepción XBee.
+2. **Procesar los sensores locales.** El nivel se resume con la moda de las lecturas válidas, es decir, el valor más frecuente de cada intervalo. En lluvia se consulta `acc` del RG-15. La hora y el código de estas mediciones provienen de la Raspberry.
+3. **Transmitir desde el nodo.** El ESP32 pide una referencia horaria a la Raspberry. Respalda las lecturas en LittleFS y, al enviarlas, incluye el código de estación, un identificador y su marca de tiempo. Antes de sincronizarse, el ESP32 puede guardar lecturas con su contador local y calcular su fecha una vez obtiene la referencia para ese arranque.
+4. **Guardar y confirmar la recepción XBee.** La Raspberry guarda la lectura en el CSV diario del nodo y responde con un ACK para ese `id`. Si el ESP32 reenvía una lectura que ya está registrada, la Raspberry vuelve a confirmarla. El ESP32 retira la lectura de su respaldo cuando recibe el ACK correspondiente. Para publicar el nivel remoto, la Raspberry obtiene la moda por nodo, código e intervalo a partir de las horas del ESP32. El intervalo se cierra cuando llega una lectura de un intervalo posterior del mismo nodo y código. Cada lectura de lluvia remota se prepara para publicar por separado.
+5. **Publicar y reenviar por MQTT.** Se publica en el tópico `estacion` con QoS 1. La Raspberry conserva en archivos de pendientes las publicaciones que deben reenviarse y retira cada pendiente cuando el broker confirma la publicación. Esa confirmación MQTT corresponde al enlace entre la Raspberry y el broker. El ACK de XBee confirma el guardado en la Raspberry.
 
-En paralelo, `monitoring.py` registra el estado de la Raspberry y de la estación, incluyendo temperatura, uso de recursos, batería, panel solar y señal del módem. Este programa tiene su propio servicio y su propia conexión con InfluxDB.
+`monitoring.py` se ejecuta en paralelo con su propio servicio. Registra el estado de la estación, incluidos los recursos de la Raspberry, la batería, el panel solar y la señal del módem. Sus datos se envían a InfluxDB.
 
 <a id="seccion-1-4"></a>
 ### 1.4. Configuración mediante settings.json
 
-El archivo `credentials/settings.json` contiene los parámetros de funcionamiento. JSON organiza la información mediante pares de nombre y valor, como `CODE` y el código asignado a la estación.
-
-El siguiente ejemplo muestra dos parámetros del archivo completo.
+Edita `/home/pi/cornareSAT/credentials/settings.json`. Este fragmento habilita la recepción XBee y la lluvia local cada cinco minutos, con el nivel local desactivado. Conserva las demás claves del archivo.
 
 ```json
 {
+  "XBEE": true,
   "LEVEL": false,
-  "RAIN": true
+  "RAIN": true,
+  "SAMPLETIME_LEVEL": 1,
+  "SAMPLETIME_RAIN": 5
 }
 ```
 
-| Parámetro | Significado del ejemplo |
+| Parámetro | Qué controla |
 | --- | --- |
-| `"LEVEL": false` | Desactiva la lectura del sensor de nivel conectado directamente a la Raspberry. |
-| `"RAIN": true` | Activa la lectura del pluviómetro local conectado a la Raspberry. |
+| `XBEE` | Recepción de mediciones de los nodos y comunicación con ellos. |
+| `LEVEL` | Lectura del sensor de nivel conectado directamente a la Raspberry. |
+| `RAIN` | Lectura del pluviómetro conectado directamente a la Raspberry. |
+| `MAXBOTIX_TTL` | Cuando `LEVEL` está activo, `true` selecciona la lectura serial TTL y `false` selecciona la lectura analógica por ADS1015. |
+| `SAMPLETIME_LEVEL` | Intervalo en minutos para el nivel local y para la moda del nivel remoto. Si XBee está activo, se requiere un valor positivo incluso con `LEVEL: false`. |
+| `SAMPLETIME_RAIN` | Intervalo en minutos del pluviómetro local. Usa un valor positivo cuando habilites `RAIN`. |
+| `SAMPLETIME_MONITORING` | Intervalo del monitoreo de la estación, en minutos. |
 
-Con esta combinación, la Raspberry consulta el sensor local de lluvia y mantiene disponible la recepción por XBee de mediciones de nivel y precipitación. `LEVEL` y `RAIN` controlan los sensores locales. La tarea de recepción XBee se inicia con el programa central en cualquiera de las combinaciones de estos parámetros.
+Escribe `true` y `false` sin comillas. `CODE`, `NAME` y `MUNICIPIO` identifican la estación central. Los valores `MAXBOTIX_ZERO_RAW`, `MAXBOTIX_SPAN_RAW`, `MAXBOTIX_ZERO` y `MAXBOTIX_SPAN` corresponden a la calibración del nivel analógico.
 
-Los valores `true` y `false` son booleanos JSON y se escriben sin comillas. Los cambios de configuración se aplican al reiniciar `main.service`.
+Los puertos de la instalación se preparan según [2.2. Cambios en los puertos](#seccion-2-2). Con esas reglas se usan `/dev/xbee`, `/dev/level` y `/dev/rain`. Para el sensor de nivel serial, comprueba que `utils/configuracion.py` tenga la entrada `"sensor": "/dev/level",`.
 
-`CODE`, `NAME` y `MUNICIPIO` identifican la estación. `MAXBOTIX_TTL` selecciona la lectura serial TTL cuando vale `true` o la lectura analógica mediante ADC cuando vale `false`, con el nivel local habilitado.
-
-Los intervalos se expresan en minutos. `SAMPLETIME_LEVEL` se utiliza para el nivel local y el procesamiento del nivel recibido por XBee. `SAMPLETIME_RAIN` controla la consulta de lluvia local y `SAMPLETIME_MONITORING` controla el monitoreo de la estación. El archivo también contiene los parámetros de calibración del nivel analógico.
-
-Los parámetros de conexión y autenticación se encuentran en `credentials/.env`. En el repositorio, `.gitignore` permite excluir ese archivo de las nuevas incorporaciones a Git.
+Los datos de conexión se configuran en `/home/pi/cornareSAT/credentials/.env`. Para MQTT se utilizan `HOST`, `PORT`, `USERNAME` y `PASSWORD`. Mantén ese archivo en la Raspberry. Una vez cambiada la configuración de la adquisición, reinicia el servicio con `sudo systemctl restart main.service`.
 
 <a id="seccion-1-5"></a>
 ### 1.5. Tramas JSON de los nodos
 
-El formato definido para los mensajes de los nodos permite enviar una lectura de nivel o de precipitación junto con el código del punto de medición.
+Cada lectura XBee viaja como un objeto JSON terminado por un salto de línea. Incluye una medida (`nivel` o `precipitacion`), `codigo` como texto, `id` como identificador de lectura y `ts` como marca de tiempo Unix en milisegundos calculada por el ESP32.
 
-Una trama de nivel tiene esta forma.
+**Nivel recibido por XBee**
 
 ```json
-{"nivel":500,"codigo":"667"}
+{"nivel":500,"codigo":"667","id":"A1B2C3D4-00000001","ts":1797609598000}
 ```
 
-Una trama de lluvia tiene esta forma.
+**Lluvia recibida por XBee**
 
 ```json
-{"precipitacion":2.4,"codigo":"668"}
+{"precipitacion":2.4,"codigo":"668","id":"B1C2D3E4-00000001","ts":1797609600000}
 ```
 
-`nivel` o `precipitacion` contienen el valor de la lectura. `codigo` identifica su punto de origen y se transmite como texto, entre comillas. En los ejemplos, el punto `667` envía una lectura de nivel de `500` y el punto `668` envía una lectura de precipitación de `2.4`.
+Por ejemplo, el nodo puede pedir hora con `{"pedir":"hora"}`. La Raspberry responde con `hora` en milisegundos Unix y también incluye una referencia horaria en su respuesta de ACK. El flujo se describe en el [punto 4](#seccion-4).
 
-Cada trama es un mensaje independiente terminado con un salto de línea. El receptor XBee de la Raspberry entrega estos datos al programa, que reconoce el tipo de medición por el campo `nivel` o `precipitacion`.
-
-La Raspberry añade `fecha` al preparar la publicación. Los mensajes enviados por MQTT tienen, por ejemplo, estas formas.
+La publicación MQTT conserva los campos `nivel` o `precipitacion`, `fecha` y `codigo`. La Raspberry genera `fecha` en la zona `America/Bogota`. Para la lluvia remota usa `ts` de la lectura. Para el nivel remoto usa el cierre del intervalo calculado a partir de las marcas de tiempo del nodo. El `id` y el `ts` quedan en el histórico remoto.
 
 ```json
-{"nivel":500,"fecha":"2026-11-17 14:00","codigo":"667"}
+{"nivel":500,"fecha":"2026-12-18 11:00","codigo":"667"}
 ```
 
 ```json
-{"precipitacion":2.4,"fecha":"2026-11-17 14:00","codigo":"668"}
+{"precipitacion":2.4,"fecha":"2026-12-18 11:00","codigo":"668"}
 ```
+
+Los ejemplos simplificados del [punto 3](#seccion-3) ilustran el transporte por radio. Las tramas completas que acepta la Raspberry con el firmware actual son las que se muestran en este apartado.
 
 <a id="seccion-1-6"></a>
 ### 1.6. Archivos y responsabilidades
@@ -115,14 +114,14 @@ Las rutas de esta tabla se expresan desde la carpeta `cornareSAT/`.
 | --- | --- |
 | `main.py` | Cargar la configuración, validar recursos y coordinar las tareas del programa central. |
 | `monitoring.py` | Medir el estado de la estación, enviarlo a InfluxDB y gestionar sus archivos. |
-| `modules/medicion_nivel.py` | Leer el nivel local TTL/ADC, validar el nivel remoto y obtener la moda por intervalo. |
-| `modules/medicion_lluvia.py` | Consultar el RG-15 local y validar el formato de las mediciones de precipitación. |
-| `modules/recepcion_Xbee.py` | Recibir los registros de los nodos y distribuir las mediciones de nivel, lluvia e identificación. |
-| `modules/salida.py` | Preparar los mensajes, publicar por MQTT y coordinar el histórico, los pendientes y sus reenvíos. |
+| `modules/medicion_nivel.py` | Leer el nivel local por TTL o ADS1015 y obtener la moda de cada intervalo. |
+| `modules/medicion_lluvia.py` | Consultar el RG-15 local y obtener `acc` en cada intervalo de lluvia. |
+| `modules/recepcion_Xbee.py` | Validar las tramas de los nodos, gestionar su histórico y la moda de nivel remoto, y coordinar la respuesta de hora y el ACK. |
+| `modules/salida.py` | Preparar el JSON de salida, coordinar el guardado y publicar o reenviar las mediciones por MQTT. |
 | `modules/registros.py` | Crear y gestionar las colas que comunican las tareas del programa. |
 | `utils/configuracion.py` | Leer `settings.json`, validar parámetros y preparar la configuración compartida del programa central. |
-| `utils/interpretarTramasXbee.py` | Gestionar el puerto del receptor, interpretar tramas API, reconstruir mensajes JSON y consultar el nombre NI de los nodos. |
-| `utils/csvwritingv2.py` | Escribir históricos y gestionar la lectura, actualización y eliminación de pendientes confirmados. |
+| `utils/interpretarTramasXbee.py` | Gestionar el puerto XBee, interpretar las tramas API, reconstruir los mensajes JSON, consultar el NI y enviar respuestas al nodo. |
+| `utils/csvwritingv2.py` | Guardar históricos y pendientes, organizar carpetas de nodos por NI y retirar los envíos confirmados por MQTT. |
 | `utils/sampling_time.py` | Calcular los intervalos y las esperas utilizados para la medición y el procesamiento periódico. |
 | `utils/maxbotix.py` | Interpretar las lecturas seriales del MaxBotix y convertir las distancias para su uso en el programa. |
 | `utils/adc.py` | Acceder al ADS1015 y convertir las lecturas analógicas según la calibración configurada. |
@@ -147,19 +146,25 @@ Las rutas de esta tabla se expresan desde la carpeta `cornareSAT/`.
 <a id="seccion-1-7"></a>
 ### 1.7. Registro de datos y ejecución
 
-La instalación de la Raspberry utiliza `/home/pi/cornareSAT` para los programas y `/home/pi/datalogger` para los datos.
+La instalación utiliza `/home/pi/cornareSAT` para el programa y `/home/pi/datalogger` para las mediciones.
 
 | Carpeta | Contenido |
 | --- | --- |
 | `/home/pi/datalogger/local/` | Históricos y pendientes de los sensores conectados directamente a la Raspberry. |
-| `/home/pi/datalogger/nodos/<MAC>/` | Históricos y pendientes de cada nodo XBee, agrupados por la dirección de su radio. |
-| `/home/pi/datalogger/monitoreo/` | CSV diarios y respaldos del monitoreo de la estación. |
-| `/home/pi/cornareSAT/logs/` | Archivos de salida, errores y otros registros de operación. |
+| `/home/pi/datalogger/nodos/<NI>/` | Históricos y pendientes de cada nodo identificado. `NI` es el nombre configurado en el radio XBee. |
+| `/home/pi/datalogger/sin_identificar/<MAC>/` | Históricos y pendientes de un radio cuya MAC se conoce y cuyo NI aún no está registrado. |
+| `/home/pi/datalogger/monitoreo/` | CSV diarios y respaldos del monitoreo. |
+| `/home/pi/cornareSAT/logs/` | Registros de los servicios y archivos auxiliares de monitoreo. |
 
-Los históricos de nivel y lluvia utilizan nombres como `levelAAAA-MM-DD.csv` y `rainAAAA-MM-DD.csv`, con un objeto JSON por línea. Los datos por reenviar utilizan el prefijo `pendientes_`. Cuando un archivo de pendientes queda vacío, se elimina y vuelve a crearse cuando es necesario guardar nuevos envíos pendientes.
+La asociación entre MAC y NI se guarda en `/home/pi/datalogger/nodos_xbee.json`. Al identificar el radio, la Raspberry reubica sus CSV en la carpeta del NI.
 
-`main.service` ejecuta el programa central y `monitoring.service` ejecuta el monitoreo. Estos servicios permiten el arranque automático y la supervisión de sus respectivos procesos. El acceso remoto a la estación se apoya en la configuración del túnel Shootback.
+Los históricos se guardan en archivos diarios como `level2026-12-18.csv` y `rain2026-12-18.csv`, con un objeto JSON por línea. El histórico de cada nodo conserva las lecturas individuales con su `id` y `ts`. Los archivos con prefijo `pendientes_` son la cola de reenvío MQTT en disco. Si un archivo de pendientes se vacía después de las confirmaciones, el programa lo retira.
 
+`main.service` ejecuta la adquisición y `monitoring.service` ejecuta el monitoreo. Prepara la carpeta `logs/` y configura los servicios según la [sección 2.1](#seccion-2-1). Con los servicios instalados, puedes consultar su estado así.
+
+```bash
+systemctl status main.service monitoring.service --no-pager
+```
 
 <a id="seccion-2"></a>
 ## 2. Nueva configuración de la imagen
