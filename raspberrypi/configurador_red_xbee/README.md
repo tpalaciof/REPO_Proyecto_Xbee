@@ -102,7 +102,22 @@ El XBee del nodo puede responder a la consulta por radio con `AP=0` y conservar 
 | `NI` | Nombre del radio. Asigna un nombre distinto a cada nodo para reconocerlo en el menú. |
 | `AP` | Formato del puerto serial. Usa `AP=1` en el XBee de la Raspberry Pi y `AP=0` en el del ESP32. |
 | `CE` | Parámetro de rol del radio. En el montaje del proyecto se usa `CE=1` en el receptor y `CE=0` en los nodos. |
-| `DH` / `DL` | Destino de los mensajes del nodo. Para envío directo (*unicast*), corresponden a `SH` / `SL` de la MAC del receptor. Para difusión (*broadcast*), se usan `0` y `FFFF`. |
+| `DH` / `DL` | Dos partes de la dirección a la que el XBee del nodo envía sus mediciones en modo transparente. |
+
+### Destino de las mediciones
+
+La opción **6. Configurar envío a la red** indica a quién enviará sus mediciones el XBee del ESP32 (`AP=0`). Puedes dirigirlas a toda la red o a un receptor específico.
+
+| Selección dentro de la opción 6 | Quién puede recibir la medición | Qué se guarda en el nodo |
+| --- | --- | --- |
+| **1. Broadcast (difusión)** | Los radios alcanzables de la misma red. | `DH=0` y `DL=FFFF`, la dirección de difusión. |
+| **2. Unicast a la MAC del XBee receptor** | El XBee elegido como receptor es el único destinatario. | En `DH` y `DL` se copian `SH` y `SL`, las dos partes de la MAC del receptor. |
+
+Si dos Raspberry Pi tienen radios en la misma red, **en difusión** ambas pueden recibir la misma medición. **En envío directo**, el nodo dirige la medición a la Raspberry Pi cuyo XBee quedó como destino. [Manual Digi, p. 69](https://docs.digi.com/resources/documentation/digidocs/pdfs/90002173.pdf#page=69)
+
+Para configurarlo, conecta el XBee receptor en `AP=1` y abre la opción **6**. El programa da prioridad al receptor de `/dev/xbee`, busca los nodos `AP=0` de su red y, si encuentra varios, te pide que elijas uno. Antes de seleccionar el destino, puedes ver en pantalla la dirección actual del nodo y la MAC del receptor.
+
+Al elegir **1** o **2**, el configurador aplica, verifica y guarda `DH` y `DL` en el XBee del nodo. Usa el enlace por radio para un nodo remoto o la conexión USB si el nodo también está conectado al equipo.
 
 <a id="uso-del-menu"></a>
 ## 6. Uso del menú
