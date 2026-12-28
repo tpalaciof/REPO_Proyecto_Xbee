@@ -15,7 +15,7 @@ Firmware de los nodos remotos de CornareSAT. Cada ESP32 lee los sensores habilit
 
 1. Abre `esp32_xbee/ESP32_XBee_modular/` como proyecto de PlatformIO. El archivo [platformio.ini](platformio.ini) declara `esp32doit-devkit-v1` con el framework Arduino.
 2. Edita [src/configuracion.h](src/configuracion.h) con el código del nodo, los sensores instalados y el intervalo de medición.
-3. Configura los radios en la misma red `ID`. El radio del ESP32 usa `AP=0` en modo transparente, y el de la Raspberry Pi usa `AP=1` y `AO=0` para entregar tramas `0x90`. En este montaje las UART funcionan a **9600 baudios y 8N1**. Para configurar el destino y comprobar la red, consulta el [README del configurador XBee](../../raspberrypi/configurador_red_xbee/README/README.md).
+3. Configura los radios en la misma red `ID`. El radio del ESP32 usa `AP=0` en modo transparente, y el de la Raspberry Pi usa `AP=1` y `AO=0` para entregar tramas `0x90`. En este montaje las UART funcionan a **9600 baudios y 8N1**. Para configurar el destino y comprobar la red, consulta el [README del configurador XBee](../raspberrypi/configurador_red_xbee/README.md).
 4. Conecta el ESP32 por USB, cierra cualquier monitor abierto en ese puerto y carga el firmware desde la terminal de PlatformIO. Sustituye `COM12` por el puerto del ESP32.
 
 ```bash
@@ -145,5 +145,5 @@ El borrado manual es irreversible para los datos pendientes del nodo. Afecta los
 
 - Configuración general y puesta en marcha del sistema. [README principal](../../README.md)
 - Recepción, registro y publicación MQTT en la Raspberry Pi. [README de CornareSAT modular](../../raspberrypi/CornareSAT_modular/README.md)
-- Parámetros de radio, descubrimiento de nodos y diagnóstico de red. [README del configurador XBee](../../raspberrypi/configurador_red_xbee/README/README.md)
+- Parámetros de radio, descubrimiento de nodos y diagnóstico de red. [README del configurador XBee](../raspberrypi/configurador_red_xbee/README.md)
 - Opciones de carga y del monitor serial. [Documentación de PlatformIO CLI](https://docs.platformio.org/en/latest/core/userguide/)

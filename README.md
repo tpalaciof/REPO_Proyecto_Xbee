@@ -149,4 +149,4 @@ Cada línea representa un mensaje JSON independiente. En el enlace XBee, cada me
 ## Documentación
 
 - **Estación CornareSAT.** Puesta en marcha en la Raspberry Pi, configuración de sensores, servicios, registro de datos y publicación MQTT. [README de CornareSAT](raspberrypi/CornareSAT_modular/README.md)
-- **Red XBee.** Conexión de los radios, modos de operación, configuración de nodos y diagnóstico del enlace. [README del configurador XBee](raspberrypi/configurador_red_xbee/README/README.md)
+- **Red XBee.** Conexión de los radios, modos de operación, configuración de nodos y diagnóstico del enlace. [README del configurador XBee](raspberrypi/configurador_red_xbee/README.md)
