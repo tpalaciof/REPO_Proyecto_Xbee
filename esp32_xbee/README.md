@@ -13,8 +13,8 @@ Firmware de los nodos remotos de CornareSAT. Cada ESP32 lee los sensores habilit
 <a id="puesta-en-marcha"></a>
 ## 1. Puesta en marcha
 
-1. Abre `esp32_xbee/ESP32_XBee_modular/` como proyecto de PlatformIO. El archivo [platformio.ini](platformio.ini) declara `esp32doit-devkit-v1` con el framework Arduino.
-2. Edita [src/configuracion.h](src/configuracion.h) con el código del nodo, los sensores instalados y el intervalo de medición.
+1. Abre `esp32_xbee/ESP32_XBee_modular/` como proyecto de PlatformIO. El archivo [platformio.ini](ESP32_XBee_modular/platformio.ini) declara `esp32doit-devkit-v1` con el framework Arduino.
+2. Edita [src/configuracion.h](ESP32_XBee_modular/src/configuracion.h) con el código del nodo, los sensores instalados y el intervalo de medición.
 3. Configura los radios en la misma red `ID`. El radio del ESP32 usa `AP=0` en modo transparente, y el de la Raspberry Pi usa `AP=1` y `AO=0` para entregar tramas `0x90`. En este montaje las UART funcionan a **9600 baudios y 8N1**. Para configurar el destino y comprobar la red, consulta el [README del configurador XBee](../raspberrypi/configurador_red_xbee/README.md).
 4. Conecta el ESP32 por USB, cierra cualquier monitor abierto en ese puerto y carga el firmware desde la terminal de PlatformIO. Sustituye `COM12` por el puerto del ESP32.
 
@@ -23,7 +23,7 @@ pio run -t upload --upload-port COM12
 pio device monitor --port COM12 --baud 115200 --echo
 ```
 
-El monitor USB funciona a **115200 baudios**. Para recibir y confirmar las mediciones, la Raspberry Pi debe ejecutar CornareSAT con `XBEE` habilitado. [README de CornareSAT modular](../../raspberrypi/CornareSAT_modular/README.md)
+El monitor USB funciona a **115200 baudios**. Para recibir y confirmar las mediciones, la Raspberry Pi debe ejecutar CornareSAT con `XBEE` habilitado. [README de CornareSAT modular](../raspberrypi/CornareSAT_modular/README.md)
 
 <a id="parametros-del-nodo"></a>
 ## 2. Parámetros del nodo
@@ -56,7 +56,7 @@ Para un nodo de nivel, usa `LEVEL = true` y `RAIN = false`. Si instalas ambos se
 | RG-15, UART 1 | RX `GPIO19` y TX `GPIO18` |
 | XBee, UART 2 | RX `GPIO16`, TX `GPIO17` y `SLEEP` en `GPIO23` |
 
-Los pines anteriores corresponden a la configuración de la tarjeta del proyecto. [Esquemas y manuales](../../recursos_adicionales/Datasheets/)
+Los pines anteriores corresponden a la configuración de la tarjeta del proyecto. [Esquemas y manuales](../recursos_adicionales/Datasheets/)
 
 El campo `nivel` contiene la distancia medida por el MB7388 en milímetros. El firmware devuelve `-888.8` si la lectura está fuera del rango previsto. `precipitacion` contiene la lluvia adicional (`Acc`) reportada por el RG-15 en milímetros. Si vence la espera sin una respuesta válida, el valor es `-999`.
 
@@ -134,16 +134,16 @@ El borrado manual es irreversible para los datos pendientes del nodo. Afecta los
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| [main.cpp](src/main.cpp) | Inicializa el nodo y coordina la atención de sensores, XBee y monitor serial. |
-| [configuracion.h](src/configuracion.h) | Reúne el código de estación, los sensores habilitados, la temporización y los pines. |
-| [sensores.cpp](src/modules/sensores.cpp) | Lee el MB7388 y consulta el RG-15. |
-| [xbee.cpp](src/modules/xbee.cpp) | Sincroniza la hora, transmite las lecturas y procesa los ACK. |
-| [respaldo.cpp](src/modules/respaldo.cpp) | Gestiona LittleFS, los archivos de lecturas y la retirada de pendientes confirmados. |
-| [monitorSerial.cpp](src/modules/monitorSerial.cpp) | Muestra las lecturas y atiende los comandos por USB. |
+| [main.cpp](ESP32_XBee_modular/src/main.cpp) | Inicializa el nodo y coordina la atención de sensores, XBee y monitor serial. |
+| [configuracion.h](ESP32_XBee_modular/src/configuracion.h) | Reúne el código de estación, los sensores habilitados, la temporización y los pines. |
+| [sensores.cpp](ESP32_XBee_modular/src/modules/sensores.cpp) | Lee el MB7388 y consulta el RG-15. |
+| [xbee.cpp](ESP32_XBee_modular/src/modules/xbee.cpp) | Sincroniza la hora, transmite las lecturas y procesa los ACK. |
+| [respaldo.cpp](ESP32_XBee_modular/src/modules/respaldo.cpp) | Gestiona LittleFS, los archivos de lecturas y la retirada de pendientes confirmados. |
+| [monitorSerial.cpp](ESP32_XBee_modular/src/modules/monitorSerial.cpp) | Muestra las lecturas y atiende los comandos por USB. |
 
 ## Documentación relacionada
 
-- Configuración general y puesta en marcha del sistema. [README principal](../../README.md)
-- Recepción, registro y publicación MQTT en la Raspberry Pi. [README de CornareSAT modular](../../raspberrypi/CornareSAT_modular/README.md)
+- Configuración general y puesta en marcha del sistema. [README principal](../README.md)
+- Recepción, registro y publicación MQTT en la Raspberry Pi. [README de CornareSAT modular](../raspberrypi/CornareSAT_modular/README.md)
 - Parámetros de radio, descubrimiento de nodos y diagnóstico de red. [README del configurador XBee](../raspberrypi/configurador_red_xbee/README.md)
 - Opciones de carga y del monitor serial. [Documentación de PlatformIO CLI](https://docs.platformio.org/en/latest/core/userguide/)

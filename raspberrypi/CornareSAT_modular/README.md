@@ -172,21 +172,45 @@ systemctl status main.service monitoring.service --no-pager
 <a id="seccion-2-1"></a>
 ### 2.1. Cambios en los servicios
 
-El propósito era que la Raspberry ejecutara `main.py` automáticamente al encenderse, igual que antes ejecutaba `nivel.py`. Para esto, reutilizamos `nivel.service` porque ya estaba configurado para ejecutar el programa como usuario `pi`, usar el Python de `venv` y guardar la salida en los logs.
+#### Raspberry Pi con `main.service` configurado
 
-Antes, `nivel.service` arrancaba `nivel.py` y `rain.service` arrancaba `rain.py` como un proceso separado. De esta manera, si `RAIN` estaba en `true`, dentro de `nivel.py` se activaba el servicio `rain.service` y `rain.py` quedaba en ejecución, donde el propio programa esperaba entre lecturas según `SAMPLETIME_RAIN`.
+Inicia el servicio y comprueba su estado.
 
-Ahora, todo esto quedó integrado dentro de `main.py`, el cual se encarga del pluviómetro local cuando `RAIN` está en `true` y del sensor de nivel local cuando `LEVEL` está en `true`. Debido a esto, `rain.service` quedó deshabilitado. Si los dos procesos estuvieran activos, intentarían leer el mismo puerto y se generarían conflictos.
+```bash
+sudo systemctl start main.service
+systemctl status main.service --no-pager
+```
 
-### Servicios actuales
+#### Instalación nueva
+
+Con `credentials/.env`, `credentials/settings.json`, `venv` y los puertos de los dispositivos preparados, prueba la adquisición desde la terminal.
+
+```bash
+cd /home/pi/cornareSAT
+mkdir -p logs
+source venv/bin/activate
+python main.py
+```
+
+#### Servicios actuales
 
 | Servicio | Qué hace en CornareSAT |
 | --- | --- |
 | `main.service` | Ejecuta `main.py`. Mide el nivel local si `LEVEL` está activo, mide la lluvia local si `RAIN` está activo y recibe lecturas de nivel o lluvia de los nodos XBee. Publica las mediciones por MQTT y guarda el histórico y los envíos pendientes en CSV. |
 | `monitoring.service` | Ejecuta `monitoring.py`. Registra el estado de la estación, como batería, panel solar, temperatura, CPU, memoria, tarjeta SD y señal del módem. Envía esos datos a InfluxDB y guarda sus CSV en `/home/pi/datalogger/monitoreo/`. |
 
+#### Migración desde `nivel.service`
+
+Este procedimiento aplica a estaciones que todavía arrancan con `nivel.service`.
+
+El propósito era que la Raspberry ejecutara `main.py` automáticamente al encenderse, igual que antes ejecutaba `nivel.py`. Para esto, reutilizamos `nivel.service` porque ya estaba configurado para ejecutar el programa como usuario `pi`, usar el Python de `venv` y guardar la salida en los logs.
+
+Antes, `nivel.service` arrancaba `nivel.py` y `rain.service` arrancaba `rain.py` como un proceso separado. De esta manera, si `RAIN` estaba en `true`, dentro de `nivel.py` se activaba el servicio `rain.service` y `rain.py` quedaba en ejecución, donde el propio programa esperaba entre lecturas según `SAMPLETIME_RAIN`.
+
+Ahora, todo esto quedó integrado dentro de `main.py`, el cual se encarga del pluviómetro local cuando `RAIN` está en `true` y del sensor de nivel local cuando `LEVEL` está en `true`. Debido a esto, `rain.service` quedó deshabilitado. Si los dos procesos estuvieran activos, intentarían leer el mismo puerto y se generarían conflictos.
+
 <a id="seccion-2-1-1"></a>
-### 2.1.1. Preparar la carpeta de logs y detener la lluvia anterior
+##### 2.1.1. Preparar la carpeta de logs y detener la lluvia anterior
 
 ```bash
 mkdir -p /home/pi/cornareSAT/logs
@@ -194,7 +218,7 @@ sudo systemctl stop rain.service
 ```
 
 <a id="seccion-2-1-2"></a>
-### 2.1.2. Configurar el servicio para ejecutar main.py
+##### 2.1.2. Configurar el servicio para ejecutar main.py
 
 ```bash
 sudo systemctl edit nivel.service
@@ -208,7 +232,7 @@ ExecStart=
 ExecStart=/home/pi/cornareSAT/venv/bin/python /home/pi/cornareSAT/main.py
 ```
 
-### Alternativa si el editor no permite guardar
+###### Alternativa si el editor no permite guardar
 
 Crea directamente el archivo `override.conf` con este bloque.
 
@@ -222,7 +246,7 @@ EOF
 ```
 
 <a id="seccion-2-1-3"></a>
-### 2.1.3. Arrancar y verificar el servicio
+##### 2.1.3. Arrancar y verificar el servicio
 
 ```bash
 sudo systemctl daemon-reload
@@ -237,14 +261,14 @@ tail -F /home/pi/cornareSAT/logs/nivel.log /home/pi/cornareSAT/logs/nivel_error.
 ```
 
 <a id="seccion-2-1-4"></a>
-### 2.1.4. Deshabilitar el servicio de lluvia antiguo
+##### 2.1.4. Deshabilitar el servicio de lluvia antiguo
 
 ```bash
 sudo systemctl disable --now rain.service
 ```
 
 <a id="seccion-2-1-5"></a>
-### 2.1.5. Cambiar el nombre de nivel.service a main.service
+##### 2.1.5. Cambiar el nombre de nivel.service a main.service
 
 ```bash
 sudo cp /etc/systemd/system/nivel.service /etc/systemd/system/main.service
@@ -262,7 +286,7 @@ systemctl status main.service --no-pager
 ```
 
 <a id="seccion-2-1-6"></a>
-### 2.1.6. Actualizar la descripción del servicio
+##### 2.1.6. Actualizar la descripción del servicio
 
 ```bash
 sudo sed -i 's/^Description=.*/Description=Servicio para ejecutar main.py en un entorno virtual/' /etc/systemd/system/main.service
