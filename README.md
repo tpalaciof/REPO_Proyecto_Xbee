@@ -17,6 +17,13 @@ CornareSAT es un sistema del Grupo G-LIMA para adquirir, registrar y transmitir 
 2. **Registro.** La Raspberry Pi guarda las lecturas en CSV, con archivos diarios por nodo remoto. Los ESP32 mantienen sus lecturas pendientes en LittleFS hasta que la Raspberry Pi confirme que las guardó.
 3. **Publicación.** CornareSAT publica las mediciones por MQTT. Para el nivel utiliza la moda del intervalo de muestreo. Si el servidor MQTT no confirma una publicación, la estación la conserva para reintentar el envío.
 
+## Puesta en marcha
+
+1. **Prepara la Raspberry Pi.** En una instalación nueva, coloca el contenido de la carpeta del programa en `/home/pi/cornareSAT/`. Allí, configura `credentials/.env`, habilita en `credentials/settings.json` las fuentes de datos que uses e instala las dependencias en `venv`. [Carpeta del programa](raspberrypi/CornareSAT_modular/cornareSAT/)
+2. **Configura los nodos remotos, si los usas.** Configura los radios, define el código de estación y los sensores de cada nodo, y carga el firmware. [Configurador XBee](raspberrypi/configurador_red_xbee/README.md) · [Guía de la ESP32](esp32_xbee/README.md)
+3. **Arranca CornareSAT.** Sigue el procedimiento que corresponda a tu instalación. [Arranque en la Raspberry Pi](raspberrypi/CornareSAT_modular/README.md#seccion-2-1)
+4. **Comprueba la primera lectura.** Busca la medición en el CSV de la Raspberry Pi. Si viene de un nodo XBee, usa `VER` en la ESP32 para comprobar que su ID desaparece de los pendientes después del ACK. [Ubicación de los CSV](raspberrypi/CornareSAT_modular/README.md#seccion-1-7)
+
 ## Guía básica de configuración
 
 ### 1. Conexión y autenticación en `credentials/.env`
@@ -149,4 +156,5 @@ Cada línea representa un mensaje JSON independiente. En el enlace XBee, cada me
 ## Documentación
 
 - **Estación CornareSAT.** Puesta en marcha en la Raspberry Pi, configuración de sensores, servicios, registro de datos y publicación MQTT. [README de CornareSAT](raspberrypi/CornareSAT_modular/README.md)
+- **Firmware ESP32.** Configuración del nodo, carga del firmware, respaldo y monitor serial. [README de la ESP32](esp32_xbee/README.md)
 - **Red XBee.** Conexión de los radios, modos de operación, configuración de nodos y diagnóstico del enlace. [README del configurador XBee](raspberrypi/configurador_red_xbee/README.md)
