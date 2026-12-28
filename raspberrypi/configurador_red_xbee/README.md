@@ -6,8 +6,10 @@ Herramienta del Grupo G-LIMA para configurar y comprobar los radios XBee-PRO 900
 
 - [1. Funcionamiento general](#funcionamiento-general)
 - [2. Puesta en marcha](#puesta-en-marcha)
-- [3. Parámetros de la red](#parametros-de-la-red)
-- [4. Uso del menú](#uso-del-menu)
+- [3. Modos del XBee](#modos-del-xbee)
+- [4. Comandos AT locales y remotos](#comandos-at-locales-y-remotos)
+- [5. Parámetros de la red](#parametros-de-la-red)
+- [6. Uso del menú](#uso-del-menu)
 
 <a id="funcionamiento-general"></a>
 ## 1. Funcionamiento general
@@ -17,12 +19,6 @@ El configurador se comunica por el puerto serial con el XBee conectado al equipo
 ![Esquema de las interfaces UART de dos módulos XBee y su enlace por radio](imagenes/01_enlace_uart.png)
 
 *El equipo se comunica con su XBee por UART. Los dos XBee se comunican por radio. Fuente: manual Digi 90002173, p. 38.*
-
-El descubrimiento consulta qué radios responden en la red y muestra su nombre `NI`, dirección MAC y el RSSI cuando la respuesta incluye ese dato. Para descubrir nodos o configurarlos a distancia, el radio conectado al equipo debe operar en modo API (`AP=1` o `AP=2`).
-
-![Solicitud y respuesta de un comando AT remoto en la interfaz serial del XBee local](imagenes/09_intercambio_at_remoto.png)
-
-*El configurador envía una solicitud AT remota y recibe la respuesta por la interfaz del radio local. Fuente: manual Digi 90002173, p. 119.*
 
 <a id="puesta-en-marcha"></a>
 ## 2. Puesta en marcha
@@ -38,19 +34,78 @@ El descubrimiento consulta qué radios responden en la red y muestra su nombre `
 3. Elige **1** o pulsa Enter para usar el receptor `/dev/xbee`. Para un adaptador XBee adicional, elige su puerto en la lista. El configurador usa **9600 baudios** en este montaje.
 4. Al terminar, sal con **0** y, si detuviste el servicio, vuelve a iniciarlo con `sudo systemctl start main.service`.
 
+<a id="modos-del-xbee"></a>
+## 3. Modos del XBee
+
+El parámetro `AP` define cómo se intercambian los datos por la UART entre cada XBee y el equipo al que está conectado.
+
+| Modo | Qué pasa por el puerto serial |
+| --- | --- |
+| **`AP=0` · Transparente** | El equipo escribe datos directamente, como un mensaje JSON. El XBee los transmite al destino configurado en `DH` y `DL`. Al recibir datos por radio, entrega su contenido por la UART. |
+| **`AP=1` · API sin escapes** | El equipo intercambia tramas binarias. El tipo de trama indica si contiene datos recibidos, una orden AT o una respuesta del radio, entre otros mensajes. |
+| **`AP=2` · API con escapes** | Usa los mismos tipos de trama y codifica ciertos bytes con secuencias de escape para distinguirlos del delimitador de inicio y de otros bytes reservados. |
+
+En CornareSAT, el ESP32 escribe el JSON directamente en su XBee transparente. El XBee de la Raspberry Pi, en `AP=1` y `AO=0`, entrega a Python una trama `0x90` que incluye el JSON y la MAC del emisor. Ambos modos conviven en la misma red DigiMesh.
+
+![Ejemplo de codificación de un byte reservado en modo API con escapes](imagenes/06_escapes_api.png)
+
+*En `AP=2`, el primer `0x7E` marca el inicio de la trama y el byte `0x11` del ejemplo viaja como `0x7D 0x31`. Manual Digi 90002173, p. 117.*
+
+**Modo comando.** Es un estado temporal disponible por UART desde cualquiera de los tres modos. Para entrar, envía `+++` sin pulsar Enter y respeta el tiempo de guarda `GT` antes y después de la secuencia. El XBee responde `OK` y queda listo para recibir comandos AT en texto. `ATCN` cierra la sesión y el radio vuelve a operar según su valor de `AP`.
+
+<a id="comandos-at-locales-y-remotos"></a>
+## 4. Comandos AT locales y remotos
+
+Los comandos AT permiten consultar o cambiar parámetros como el nombre `NI` y ejecutar acciones como descubrir nodos con `ND`. El radio que ejecuta el comando determina si el AT es local o remoto.
+
+### AT local
+
+El comando lo ejecuta **el XBee conectado por USB–UART**. Para leer o modificar sus parámetros, el configurador usa el modo comando. En texto, se escribe `AT` seguido de dos caracteres y, si se cambia un parámetro, del nuevo valor. Cada línea termina con un retorno de carro (`\r` o `<CR>`). Los valores numéricos se escriben en hexadecimal.
+
+![Sintaxis de un comando AT en texto y posición del parámetro opcional](imagenes/04_sintaxis_at.png)
+
+*El espacio antes del valor es opcional. Manual Digi 90002173, p. 51.*
+
+| Ejemplo | Qué hace en el XBee conectado |
+| --- | --- |
+| `ATNI` | Consulta el nombre actual. |
+| `ATNINODO1` | Escribe `NODO1` como nombre del radio. |
+| `ATAC` | Aplica los cambios de configuración pendientes. |
+| `ATWR` | Guarda la configuración en memoria no volátil para conservarla al apagar el módulo. |
+
+En **modo API**, el configurador también puede enviar comandos al XBee local. Por ejemplo, el descubrimiento envía `ND` en una trama `0x08`. El radio local busca por radio y reporta los nodos que responden en tramas `0x88`. El menú muestra su `NI`, MAC y el RSSI cuando está disponible.
+
+![Solicitud y respuesta AT local en el puerto serial](imagenes/07_intercambio_at_local.png)
+
+*El XBee conectado recibe la solicitud y entrega la respuesta `0x88` por UART. La solicitud `0x09` de la figura permite dejar cambios pendientes de aplicar. Manual Digi 90002173, p. 119.*
+
+### AT remoto
+
+El comando lo ejecuta **otro XBee de la red**. Para enviar el comando, el configurador necesita que el XBee conectado esté en `AP=1` o `AP=2`.
+
+1. El configurador envía una trama `0x17` al XBee local con la MAC del nodo y el comando `NI`.
+2. El XBee local envía la solicitud por radio. El XBee del nodo consulta su nombre y devuelve el resultado por radio.
+3. El XBee local entrega al configurador una trama `0x97` con la MAC del nodo, el estado del comando y el `NI` devuelto si la consulta fue exitosa.
+
+![Solicitud y respuesta de un comando AT remoto en la interfaz serial del XBee local](imagenes/09_intercambio_at_remoto.png)
+
+*Las flechas de la figura corresponden a la UART del XBee local. El intercambio con el otro módulo ocurre por radio. Manual Digi 90002173, p. 119.*
+
+El XBee del nodo puede responder a la consulta por radio con `AP=0` y conservar su conexión transparente con el ESP32. Para cambiar su nombre, el configurador envía `NI` con el valor nuevo, lo guarda con `WR` y lo aplica con `AC` en el mismo nodo.
+
 <a id="parametros-de-la-red"></a>
-## 3. Parámetros de la red
+## 5. Parámetros de la red
 
 | Parámetro | Uso en CornareSAT |
 | --- | --- |
 | `ID` | Identifica la red. Asigna el mismo `ID` al receptor y a los nodos que deban comunicarse con él. |
 | `NI` | Nombre del radio. Asigna un nombre distinto a cada nodo para reconocerlo en el menú. |
-| `AP` | Formato del puerto serial. Usa `AP=1` (API sin escapes) en el XBee de la Raspberry Pi y `AP=0` (transparente) en el del ESP32. |
+| `AP` | Formato del puerto serial. Usa `AP=1` en el XBee de la Raspberry Pi y `AP=0` en el del ESP32. |
 | `CE` | Parámetro de rol del radio. En el montaje del proyecto se usa `CE=1` en el receptor y `CE=0` en los nodos. |
 | `DH` / `DL` | Destino de los mensajes del nodo. Para envío directo (*unicast*), corresponden a `SH` / `SL` de la MAC del receptor. Para difusión (*broadcast*), se usan `0` y `FFFF`. |
 
 <a id="uso-del-menu"></a>
-## 4. Uso del menú
+## 6. Uso del menú
 
 | Opción | Cuándo usarla |
 | --- | --- |
